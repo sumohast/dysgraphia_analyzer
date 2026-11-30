@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تحلیلگر دیسگرافیا</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f3f7f8;
+    --ink: #17323a;
+    --teal: #1b6b73;
+    --teal-soft: #d8ebed;
+    --mark: #f2b632;
+    --mark-soft: #fff1cc;
+    --line: #c9dadd;
+    --danger: #a63d2f;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: "Vazirmatn", Tahoma, sans-serif; line-height: 1.9;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 1.9rem; font-weight: 800; margin: 0 0 4px; }
+  .lead { margin: 0 0 24px; color: #46626a; }
+
+  /* باکس نوشتن شبیه دفتر خط‌دار */
+  textarea {
+    width: 100%; min-height: 240px; resize: vertical; padding: 14px 18px;
+    font: inherit; font-size: 1.25rem; color: var(--ink);
+    background: #fff;
+    background-image: repeating-linear-gradient(transparent 0 2.2rem, var(--line) 2.2rem calc(2.2rem + 1px));
+    line-height: 2.2rem;
+    border: 2px solid var(--teal); border-radius: 6px;
+  }
+  textarea:focus-visible, button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+  .meta { color: #46626a; font-size: .95rem; }
+  button {
+    font: inherit; font-weight: 600; padding: 10px 28px; border: 0; border-radius: 6px;
+    background: var(--teal); color: #fff; cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: wait; }
+  button.ghost { background: transparent; color: var(--teal); border: 2px solid var(--teal); }
+
+  #error { margin-top: 16px; padding: 10px 14px; background: #f8e3df; color: var(--danger); border-radius: 6px; }
+  #error:empty { display: none; }
+
+  #result { margin-top: 36px; }
+  #result[hidden] { display: none; }
+  .stats { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; }
+  .stat { flex: 1 1 110px; padding: 10px 14px; background: var(--teal-soft); border-radius: 6px; }
+  .stat b { display: block; font-size: 1.4rem; }
+  h2 { font-size: 1.2rem; margin: 28px 0 8px; padding-right: 10px; border-right: 4px solid var(--mark); }
+  table { width: 100%; border-collapse: collapse; background: #fff; }
+  th, td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--teal-soft); font-weight: 600; }
+  .wrong { background: var(--mark-soft); padding: 0 6px; border-radius: 3px; }
+  .box { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; margin-bottom: 10px; }
+  .box strong { color: var(--teal); }
+  .ex small { color: #46626a; }
+  .disclaimer { margin-top: 28px; padding: 12px 14px; border: 2px dashed var(--mark); border-radius: 6px; background: var(--mark-soft); }
+  @media (prefers-reduced-motion: no-preference) { button { transition: background .15s; } button:hover:not(:disabled) { background: #14545b; } }
+  @media print { textarea, .row, #error { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>تحلیلگر دیسگرافیا</h1>
+  <p class="lead">متن را اینجا بنویس. بعد از تحلیل، خطاها و تمرین‌های پیشنهادی نمایش داده می‌شود.</p>
+
+  <textarea id="text" maxlength="2000" placeholder="اینجا بنویس..." aria-label="متن دانش‌آموز"></textarea>
+  <div class="row">
+    <span class="meta"><span id="wc">0</span> کلمه · <span id="timer">0</span> ثانیه</span>
+    <span>
+      <button class="ghost" id="reset" type="button">پاک کردن</button>
+      <button id="go" type="button">تحلیل متن</button>
+    </span>
+  </div>
+  <div id="error" role="alert"></div>
+
+  <section id="result" hidden></section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const text = $("text"), go = $("go");
+let startedAt = null, tick = null;
+
+function esc(s) {
+  const d = document.createElement("div");
+  d.textContent = s ?? "";
+  return d.innerHTML;
+}
+
+text.addEventListener("input", () => {
+  $("wc").textContent = text.value.trim() ? text.value.trim().split(/\s+/).length : 0;
+  if (!startedAt && text.value.length) {
+    startedAt = Date.now();
+    tick = setInterval(() => $("timer").textContent = Math.round((Date.now() - startedAt) / 1000), 500);
+  }
+});
+
+$("reset").onclick = () => {
+  text.value = ""; startedAt = null; clearInterval(tick);
+  $("timer").textContent = "0"; $("wc").textContent = "0";
+  $("error").textContent = ""; $("result").hidden = true;
+};
+
+go.onclick = async () => {
+  $("error").textContent = "";
+  if (!text.value.trim()) { $("error").textContent = "ابتدا متنی بنویس."; return; }
+  clearInterval(tick);
+  const seconds = startedAt ? (Date.now() - startedAt) / 1000 : null;
+  go.disabled = true; go.textContent = "در حال تحلیل...";
+  try {
+    const r = await fetch("/api/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: text.value, duration_seconds: seconds })
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || "خطای ناشناخته");
+    render(data);
+  } catch (e) {
+    $("error").textContent = e.message;
+  } finally {
+    go.disabled = false; go.textContent = "تحلیل متن";
+  }
+};
+
+function render({ stats, analysis: a }) {
+  const errRows = a.errors.length
+    ? a.errors.map(e => `<tr><td><span class="wrong">${esc(e.written)}</span></td><td>${esc(e.correct)}</td><td>${esc(e.type)}</td><td>${esc(e.note)}</td></tr>`).join("")
+    : `<tr><td colspan="4">خطای نوشتاری مشخصی پیدا نشد.</td></tr>`;
+
+  const exercises = a.exercises.length
+    ? a.exercises.map(x => `<div class="box ex"><strong>${esc(x.title)}</strong> <small>(${esc(x.target_skill)} · ${esc(x.source)})</small><br>${esc(x.how_to)}</div>`).join("")
+    : `<div class="box">برای این متن تمرین مناسبی در منابع پیدا نشد.</div>`;
+
+  $("result").innerHTML = `
+    <div class="stats">
+      <div class="stat"><b>${stats.words}</b>کلمه</div>
+      <div class="stat"><b>${stats.sentences}</b>جمله</div>
+      <div class="stat"><b>${stats.seconds ?? "—"}</b>ثانیه</div>
+      <div class="stat"><b>${stats.wpm ?? "—"}</b>کلمه در دقیقه</div>
+    </div>
+    <h2>خطاهای پیدا شده</h2>
+    <table><tr><th>نوشته‌شده</th><th>صحیح</th><th>نوع</th><th>توضیح</th></tr>${errRows}</table>
+    <h2>جمع‌بندی</h2>
+    <div class="box">${esc(a.summary)}</div>
+    <div class="box"><strong>سرعت نوشتن:</strong> ${esc(a.writing_speed_comment)}</div>
+    <div class="box"><strong>واج‌آگاهی:</strong> ${esc(a.phonological_comment)}</div>
+    <div class="box"><strong>حافظه فعال:</strong> ${esc(a.working_memory_comment)}</div>
+    <h2>تمرین‌های پیشنهادی</h2>
+    ${exercises}
+    <div class="disclaimer">${esc(a.disclaimer)}</div>
+    <p><button class="ghost" onclick="window.print()">چاپ / ذخیره PDF</button></p>`;
+  $("result").hidden = false;
+  $("result").scrollIntoView({ behavior: "smooth" });
+}
+</script>
+</body>
+</html>
