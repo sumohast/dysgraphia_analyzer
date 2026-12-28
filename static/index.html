@@ -61,16 +61,62 @@
   .box { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; margin-bottom: 10px; }
   .box strong { color: var(--teal); }
   .ex small { color: #46626a; }
+  .student { margin: 0 0 14px; }
+  .student label { font-weight: 600; }
+  .student input { font: inherit; padding: 6px 12px; border: 2px solid var(--teal); border-radius: 6px; width: 190px; direction: ltr; text-align: center; }
+  .student small { color: #46626a; flex-basis: 100%; }
+  button.danger { background: transparent; color: var(--danger); border: 2px solid var(--danger); }
+  #progress { margin-top: 36px; } #progress[hidden] { display: none; }
+  .trend-up { color: #1b7a3d; } .trend-down { color: var(--danger); } .trend-flat { color: #46626a; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin: 12px 0; }
+  .chart { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+  .chart svg { width: 100%; height: auto; display: block; margin-top: 4px; }
+  .hm-wrap { overflow-x: auto; padding-bottom: 6px; }
+  .hm-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+  .hm-tabs button { padding: 4px 16px; font-size: .92rem; }
+  .hm-tabs button.on { background: var(--teal); color: #fff; }
+  .kb { direction: ltr; display: flex; flex-direction: column; gap: 4px; width: max-content; margin: 8px 0; --u: 42px; }
+  .kbrow { display: flex; gap: 4px; }
+  .key { width: var(--u); height: calc(var(--u) * 1.25); border-radius: 6px; border: 1px solid var(--line);
+         display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; font-size: 1.15rem; background: #fff; }
+  .key small { font-size: .6rem; direction: rtl; white-space: nowrap; }
+  .key.off { background: #eef2f3; color: #9aa9ad; }
+  .only-print { display: none; }
+  #practice, #effect { margin-top: 36px; } #practice[hidden], #effect[hidden] { display: none; }
+  .sentence { font-size: 1.3rem; }
+  .badge { display: inline-block; font-size: .8rem; padding: 0 10px; border-radius: 999px; background: var(--mark-soft); border: 1px solid var(--mark); margin-right: 6px; }
+  .reflist { background: #fff; border: 2px dashed var(--teal); border-radius: 6px; padding: 10px 16px; font-size: 1.25rem; line-height: 2.4rem; }
+  #ptext { min-height: 120px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+  .chip { background: var(--mark-soft); border: 1px solid var(--mark); border-radius: 999px; padding: 2px 12px; font-size: .92rem; }
+  .warn { color: var(--danger); }
+  td small, .box small { color: #46626a; }
   .disclaimer { margin-top: 28px; padding: 12px 14px; border: 2px dashed var(--mark); border-radius: 6px; background: var(--mark-soft); }
   @media (prefers-reduced-motion: no-preference) { button { transition: background .15s; } button:hover:not(:disabled) { background: #14545b; } }
-  @media print { textarea, .row, #error { display: none; } }
+  @media print {
+    body { background: #fff; }
+    main { max-width: none; padding: 0; }
+    textarea, .row, #error, button, .lead, .hm-tabs { display: none !important; }
+    .only-print { display: block; margin-bottom: 12px; color: #46626a; }
+    .key, .chip, .stat, .disclaimer, th, .box.warn { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .box, table, .chart, .kb, .stat, tr { break-inside: avoid; }
+    h2 { break-after: avoid; }
+    #result[hidden], #progress[hidden], #practice[hidden], #effect[hidden] { display: none; }
+  }
 </style>
 </head>
 <body>
 <main>
   <h1>تحلیلگر دیسگرافیا</h1>
+  <div class="only-print" id="printhead"></div>
   <p class="lead">متن را اینجا بنویس. بعد از تحلیل، خطاها و تمرین‌های پیشنهادی نمایش داده می‌شود.</p>
 
+  <div class="row student">
+    <label for="code">کد دانش‌آموز (اختیاری)</label>
+    <input id="code" maxlength="40" placeholder="مثلاً S-014" autocomplete="off">
+    <button class="ghost" id="hist" type="button">مشاهده پیشرفت</button>
+    <small>برای دیدن روند پیشرفت، هر بار از همین کد استفاده کن. از نام واقعی استفاده نکن؛ متن نوشته‌شده ذخیره نمی‌شود و فقط شاخص‌ها و جفت خطاها نگه داشته می‌شود.</small>
+  </div>
   <textarea id="text" maxlength="2000" placeholder="اینجا بنویس..." aria-label="متن دانش‌آموز"></textarea>
   <div class="row">
     <span class="meta"><span id="wc">0</span> کلمه · <span id="timer">0</span> ثانیه</span>
@@ -82,12 +128,45 @@
   <div id="error" role="alert"></div>
 
   <section id="result" hidden></section>
+  <section id="progress" hidden></section>
+  <section id="practice" hidden></section>
+  <section id="effect" hidden></section>
 </main>
 
 <script>
 const $ = id => document.getElementById(id);
 const text = $("text"), go = $("go");
 let startedAt = null, tick = null;
+
+// ---------- ثبت رویدادهای تایپ ----------
+// t = میلی‌ثانیه از اولین رویداد | o: i=درج d=حذف p=چسباندن o=سایر | n=تعداد نویسه | c=کد کلید فیزیکی
+const MAX_EVENTS = 8000;
+let events = [], t0 = null, lastCode = null;
+
+text.addEventListener("keydown", e => { if (!e.repeat) lastCode = e.code || null; });
+
+text.addEventListener("beforeinput", e => {
+  if (events.length >= MAX_EVENTS) return;
+  const type = e.inputType || "";
+  let o, n = 1;
+  if (type === "insertFromPaste" || type === "insertFromDrop" || type === "insertFromYank") {
+    o = "p";
+    n = e.data?.length ?? e.dataTransfer?.getData("text")?.length ?? 0;
+  } else if (type.startsWith("insert")) {
+    o = "i";
+  } else if (type.startsWith("delete")) {
+    o = "d";
+    n = Math.max(1, text.selectionEnd - text.selectionStart);
+  } else {
+    o = "o";
+  }
+  const now = performance.now();
+  if (t0 === null) t0 = now;
+  const ev = { t: Math.round(now - t0), o, n };
+  if (lastCode) ev.c = lastCode;
+  events.push(ev);
+  lastCode = null;
+});
 
 function esc(s) {
   const d = document.createElement("div");
@@ -103,8 +182,20 @@ text.addEventListener("input", () => {
   }
 });
 
+// کد دانش‌آموز: در همین مرورگر به خاطر سپرده می‌شود
+const codeEl = $("code");
+try { codeEl.value = localStorage.getItem("student_code") || ""; } catch (_) {}
+codeEl.addEventListener("change", () => { try { localStorage.setItem("student_code", codeEl.value.trim()); } catch (_) {} });
+
+$("hist").onclick = () => {
+  $("error").textContent = "";
+  if (!codeEl.value.trim()) { $("error").textContent = "ابتدا کد دانش‌آموز را وارد کن."; return; }
+  loadProgress(codeEl.value.trim(), true);
+};
+
 $("reset").onclick = () => {
   text.value = ""; startedAt = null; clearInterval(tick);
+  events = []; t0 = null; lastCode = null;
   $("timer").textContent = "0"; $("wc").textContent = "0";
   $("error").textContent = ""; $("result").hidden = true;
 };
@@ -119,11 +210,12 @@ go.onclick = async () => {
     const r = await fetch("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: text.value, duration_seconds: seconds })
+      body: JSON.stringify({ text: text.value, duration_seconds: seconds, events, student_code: codeEl.value.trim() || null })
     });
     const data = await r.json();
     if (!r.ok) throw new Error(data.detail || "خطای ناشناخته");
     render(data);
+    if (data.session) loadProgress(data.session.student_code, false);
   } catch (e) {
     $("error").textContent = e.message;
   } finally {
@@ -131,14 +223,304 @@ go.onclick = async () => {
   }
 };
 
-function render({ stats, analysis: a }) {
+// ---------- تمرین شخصی‌سازی‌شده ----------
+let practiceRef = "", practiceCode = "";
+
+async function loadPractice(code) {
+  practiceCode = code;
+  $("practice").innerHTML = `<h2>تمرین شخصی‌سازی‌شده</h2><div class="box">در حال ساخت تمرین...</div>`;
+  $("practice").hidden = false;
+  try {
+    const r = await fetch(`/api/students/${encodeURIComponent(code)}/practice`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || "خطای ناشناخته");
+    renderPractice(data);
+    $("practice").scrollIntoView({ behavior: "smooth" });
+  } catch (e) {
+    $("practice").hidden = true; $("error").textContent = e.message;
+  }
+}
+
+function renderPractice(d) {
+  const t = d.targets;
+  if (!t.sufficient) {
+    $("practice").innerHTML = `<h2>تمرین شخصی‌سازی‌شده</h2><div class="box">${esc(t.message)}</div>`;
+    return;
+  }
+  practiceRef = d.sentences.map(s => s.text).join(" ");
+  const reasons = t.reasons.map(r => `<div class="box">${esc(r.text)}</div>`).join("");
+  const exercises = d.exercises.length
+    ? d.exercises.map(x => `<div class="box ex"><strong>${esc(x.title)}</strong> <small>(${esc(x.target_skill)} · ${esc(x.source)})</small><br>${esc(x.how_to)}</div>`).join("")
+    : `<div class="box">تمرین مناسبی از منابع انتخاب نشد.</div>`;
+  const hasAI = d.sentences.some(s => s.generated);
+  const sentences = d.sentences.length
+    ? d.sentences.map(s => `<div class="box sentence">${esc(s.text)} ${s.generated
+        ? `<span class="badge">تولیدشده با AI · نیازمند بازبینی معلم</span>`
+        : `<small>(${esc(s.source)})</small>`}</div>`).join("")
+    : `<div class="box">جملهٔ مناسبی پیدا نشد.</div>`;
+  $("practice").innerHTML = `
+    <h2>تمرین شخصی‌سازی‌شده</h2>
+    <div class="chips">${t.letters.map(l => `<span class="chip">حرف هدف: ${esc(l)}</span>`).join("")}${t.words.map(w => `<span class="chip">کلمه: ${esc(w)}</span>`).join("")}</div>
+    ${reasons}
+    <h2>تمرین‌های پیشنهادی از منابع</h2>${exercises}
+    ${d.sentences.length ? `
+      <h2>تست تایپ هدفمند</h2>
+      ${sentences}
+      ${hasAI ? `<div class="box warn">جمله‌های برچسب‌دار با AI ساخته شده‌اند؛ املای آن‌ها باید پیش از استفاده توسط معلم بررسی شود.</div>` : ""}
+      <p class="meta">جمله‌ها را به‌ترتیب و پشت‌سرهم (با یک فاصله) در کادر زیر تایپ کن:</p>
+      <div class="reflist">${esc(practiceRef)}</div>
+      <textarea id="ptext" maxlength="1500" style="margin-top:10px" placeholder="اینجا تایپ کن..." aria-label="تایپ تمرین"></textarea>
+      <div class="row"><span></span><button id="pcheck" type="button">بررسی تایپ</button></div>
+      <div id="pres"></div>` : ""}
+    ${d.notes.map(n => `<div class="box warn">${esc(n)}</div>`).join("")}`;
+  if (d.sentences.length) $("pcheck").onclick = checkPractice;
+}
+
+async function checkPractice() {
+  const btn = $("pcheck"), txt = $("ptext");
+  if (!txt.value.trim()) { $("pres").innerHTML = `<div id="error" style="display:block">ابتدا متن را تایپ کن.</div>`; return; }
+  btn.disabled = true;
+  try {
+    const r = await fetch("/api/practice/check", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reference: practiceRef, text: txt.value, student_code: practiceCode || null })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || "خطای ناشناخته");
+    const s = d.stats;
+    const rows = d.errors.length
+      ? d.errors.map(e => `<tr><td><span class="wrong">${esc(e.written || "—")}</span></td><td>${esc(e.correct || "—")}</td><td>${esc(e.type)}</td><td>${esc(e.detail)}</td></tr>`).join("")
+      : `<tr><td colspan="4">بدون خطا. آفرین!</td></tr>`;
+    $("pres").innerHTML = `
+      <h2>نتیجهٔ تایپ</h2>
+      <div class="stats">
+        <div class="stat"><b>${s.accuracy == null ? "—" : Math.round(s.accuracy * 100) + "٪"}</b>دقت</div>
+        <div class="stat"><b>${s.total_errors}</b>خطا</div>
+        <div class="stat"><b>${d.typed_words}/${d.reference_words}</b>کلمه</div>
+      </div>
+      <table><tr><th>نوشته‌شده</th><th>صحیح</th><th>نوع</th><th>توضیح</th></tr>${rows}</table>
+      ${d.saved ? `<div class="box">این تمرین ذخیره شد (تمرین شمارهٔ ${d.saved.number}).</div>`
+                : `<div class="box">این تمرین ذخیره نشد (کد دانش‌آموز یا اهداف کافی وجود ندارد).</div>`}`;
+  } catch (e) {
+    $("pres").innerHTML = `<div class="box warn">${esc(e.message)}</div>`;
+  } finally { btn.disabled = false; }
+}
+
+// ---------- گزارش اثربخشی ----------
+async function loadEffect(code) {
+  try {
+    const r = await fetch(`/api/students/${encodeURIComponent(code)}/effectiveness`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.detail || "خطای ناشناخته");
+    renderEffect(d);
+    $("effect").scrollIntoView({ behavior: "smooth" });
+  } catch (e) { $("error").textContent = e.message; }
+}
+
+function renderEffect(d) {
+  const DIR = { up: ["افزایش", "trend-down"], down: ["کاهش", "trend-up"], flat: ["بدون تغییر محسوس", "trend-flat"] };
+  const change = c => { if (!c) return "—"; const [l, cls] = DIR[c.direction]; return `<span class="${cls}">${l}${c.pct == null ? "" : ` (${c.pct > 0 ? "+" : ""}${c.pct}٪)`}</span>`; };
+  const date = iso => { try { return new Date(iso).toLocaleDateString("fa-IR"); } catch (_) { return iso; } };
+  let body = "";
+  if (d.status === "no_practice") {
+    body = `<div class="box">هنوز تمرینی برای این کد ذخیره نشده است. از بخش پیشرفت، «ساخت تمرین شخصی‌سازی‌شده» را بزن و تمرین را با همین کد انجام بده.</div>`;
+  } else {
+    if (d.status === "insufficient") {
+      body += `<div class="box">برای مقایسه به حداقل ${d.counts.needed} جلسهٔ نوشتن آزاد <strong>قبل</strong> و ${d.counts.needed} جلسه <strong>بعد</strong> از اولین تمرین نیاز است. (اکنون: قبل ${d.counts.before}، بعد ${d.counts.after})</div>`;
+    } else {
+      const b = d.before, a = d.after;
+      body += `
+        <h2>نوشتن آزاد: قبل و بعد از اولین تمرین</h2>
+        <table><tr><th></th><th>قبل (${b.sessions} جلسه)</th><th>بعد (${a.sessions} جلسه)</th><th>تغییر</th></tr>
+          <tr><td>خطای هدف در هر ۱۰۰ کلمه</td><td>${b.target_per100}</td><td>${a.target_per100}</td><td>${change(d.target_change)}</td></tr>
+          <tr><td>خطاهای غیرهدف در هر ۱۰۰ کلمه</td><td>${b.other_per100}</td><td>${a.other_per100}</td><td>${change(d.other_change)}</td></tr></table>
+        <p class="meta">اگر فقط خطای هدف کم شده و بقیه ثابت‌اند، نشانه‌ای از اختصاصی‌بودن تغییر است؛ اما این هنوز اثبات اثر تمرین نیست.</p>`;
+    }
+    if (d.practice_trend) {
+      body += `<div class="box"><strong>روند خطای هدف در خود تمرین‌ها (${d.practice_trend.n} تمرین):</strong> ${change(d.practice_trend)}</div>`;
+    }
+    const labels = d.practice_series.map(s => date(s.created_at));
+    body += `<div class="charts">${lineChart("نرخ خطای هدف در تمرین‌ها (درصد)", labels, d.practice_series.map(s => s.target_error_rate == null ? null : s.target_error_rate * 100), v => Math.round(v) + "٪")}</div>`;
+  }
+  $("effect").innerHTML = `
+    <h2>گزارش اثربخشی تمرین‌ها · ${d.practice_sessions} تمرین</h2>${body}
+    <div class="disclaimer"><strong>محدودیت‌ها:</strong><ul>${d.caveats.map(c => `<li>${esc(c)}</li>`).join("")}</ul></div>`;
+  $("effect").hidden = false;
+}
+
+// ---------- نمودار خطی (SVG) ----------
+function lineChart(title, labels, values, fmt) {
+  const pts = values.map((v, i) => ({ v, i })).filter(p => p.v != null);
+  if (pts.length < 2) return `<div class="chart"><strong>${esc(title)}</strong><div class="meta">برای نمودار حداقل دو جلسه لازم است.</div></div>`;
+  const W = 360, H = 150, pl = 44, pr = 14, pt = 14, pb = 28, n = values.length;
+  const hi = (Math.max(...pts.map(p => p.v)) || 1) * 1.1;
+  const x = i => pl + (n === 1 ? 0 : (i / (n - 1)) * (W - pl - pr));
+  const y = v => pt + (1 - v / hi) * (H - pt - pb);
+  const path = pts.map((p, k) => `${k ? "L" : "M"}${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
+  const dots = pts.map(p => `<circle cx="${x(p.i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4" style="fill:var(--teal)"><title>${esc(labels[p.i])}: ${esc(fmt(p.v))}</title></circle>`).join("");
+  const t = (xx, yy, s, anchor) => `<text x="${xx}" y="${yy}" text-anchor="${anchor}" font-size="10" style="fill:#46626a;font-family:inherit">${esc(s)}</text>`;
+  return `<div class="chart"><strong>${esc(title)}</strong>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">
+      <line x1="${pl}" y1="${y(0)}" x2="${W - pr}" y2="${y(0)}" style="stroke:var(--line)"/>
+      <line x1="${pl}" y1="${y(hi)}" x2="${W - pr}" y2="${y(hi)}" style="stroke:var(--line);stroke-dasharray:3 3"/>
+      <path d="${path}" fill="none" stroke-width="2.5" style="stroke:var(--teal)"/>${dots}
+      ${t(pl - 6, y(0) + 3, fmt(0), "end")}${t(pl - 6, y(hi) + 3, fmt(hi), "end")}
+      ${t(x(0), H - 8, labels[0], "start")}${t(x(n - 1), H - 8, labels[n - 1], "end")}
+    </svg></div>`;
+}
+
+// ---------- هیت‌مپ کیبورد فارسی ----------
+// چیدمان استاندارد؛ هر خانه = [کد کلید فیزیکی، حرف]
+const KB_ROWS = [
+  [0, [["KeyQ","ض"],["KeyW","ص"],["KeyE","ث"],["KeyR","ق"],["KeyT","ف"],["KeyY","غ"],["KeyU","ع"],["KeyI","ه"],["KeyO","خ"],["KeyP","ح"],["BracketLeft","ج"],["BracketRight","چ"]]],
+  [0.5, [["KeyA","ش"],["KeyS","س"],["KeyD","ی"],["KeyF","ب"],["KeyG","ل"],["KeyH","ا"],["KeyJ","ت"],["KeyK","ن"],["KeyL","م"],["Semicolon","ک"],["Quote","گ"]]],
+  [1, [["KeyZ","ظ"],["KeyX","ط"],["KeyC","ز"],["KeyV","ر"],["KeyB","ذ"],["KeyN","د"],["KeyM","پ"],["Comma","و"],["Period","."],["Slash","/"]]],
+];
+const HM_MIN = 5; // کمتر از این تعداد، نرخ‌ها معنادار نیستند
+const HM_METRICS = {
+  fix:   { label: "نرخ پاک‌شدن", rgb: "166,61,47",
+           val: k => k.n >= HM_MIN ? k.fixed / k.n : null, fmt: v => Math.round(v * 100) + "٪" },
+  gap:   { label: "مکث قبل از کلید", rgb: "166,61,47",
+           val: k => k.n >= HM_MIN && k.gap_n > 0 ? k.gap_sum / k.gap_n : null, fmt: v => Math.round(v) + "ms" },
+  count: { label: "تعداد زدن", rgb: "27,107,115",
+           val: k => k.n > 0 ? k.n : null, fmt: v => String(v) },
+};
+
+function mountHeatmap(id, keys) {
+  const el = $(id);
+  if (!el) return;
+  if (!keys || !Object.keys(keys).length) {
+    el.innerHTML = `<div class="box">داده‌ٔ کلید ثبت نشده است (کیبورد برخی موبایل‌ها کد کلید نمی‌فرستد).</div>`;
+    return;
+  }
+  let metric = "fix";
+  const draw = () => {
+    const M = HM_METRICS[metric];
+    const vals = Object.values(keys).map(M.val).filter(v => v != null);
+    const max = Math.max(...vals, 0) || 1;
+    const rows = KB_ROWS.map(([indent, row]) => `<div class="kbrow" style="margin-left:calc(var(--u) * ${indent} + ${indent * 4}px)">` + row.map(([code, ch]) => {
+      const k = keys[code] || { n: 0, fixed: 0, gap_sum: 0, gap_n: 0 };
+      const v = M.val(k);
+      const tip = `${ch} — ${k.n} بار زده شد، ${k.fixed} بار پاک شد`;
+      if (v == null) return `<div class="key off" title="${esc(tip)}"><span>${esc(ch)}</span><small>${k.n ? k.n + "×" : ""}</small></div>`;
+      const a = 0.12 + 0.88 * (v / max);
+      return `<div class="key" title="${esc(tip)}" style="background:rgba(${M.rgb},${a.toFixed(2)});color:${a > 0.6 ? "#fff" : "inherit"}"><span>${esc(ch)}</span><small>${esc(M.fmt(v))}</small></div>`;
+    }).join("") + `</div>`).join("");
+    el.innerHTML = `
+      <div class="hm-tabs">${Object.entries(HM_METRICS).map(([k, m]) => `<button type="button" class="ghost ${k === metric ? "on" : ""}" data-m="${k}">${m.label}</button>`).join("")}</div>
+      <div class="meta">نمایش: ${M.label}</div>
+      <div class="hm-wrap"><div class="kb">${rows}</div></div>
+      <div class="meta">خاکستری = کمتر از ${HM_MIN} بار زده شده (نتیجه‌گیری نمی‌شود). چیدمان استاندارد کیبورد فارسی فرض شده و حروف Shift‌دار زیر همان کلید پایه شمرده می‌شوند. «نرخ پاک‌شدن» یعنی چند درصد دفعات زدن این کلید بعداً پاک شده است؛ اصلاح عمدی هم شامل آن است.</div>`;
+  };
+  el.onclick = e => { const b = e.target.closest("button[data-m]"); if (b) { metric = b.dataset.m; draw(); } };
+  draw();
+}
+
+window.addEventListener("beforeprint", () => {
+  const d = new Date().toLocaleDateString("fa-IR");
+  $("printhead").textContent = `گزارش تحلیلگر دیسگرافیا · تاریخ: ${d}` + (codeEl.value.trim() ? ` · کد: ${codeEl.value.trim()}` : "");
+});
+
+const METRIC_LABELS = {
+  wpm: "سرعت نوشتن (کلمه/دقیقه)", active_wpm: "سرعت تایپ فعال", error_rate: "نرخ خطا (به ازای هر کلمه)", correction_rate: "نرخ اصلاح",
+};
+const ASSESS = {
+  improving: ["بهبود", "up"], worsening: ["افت", "down"], increasing: ["افزایش", "flat"], decreasing: ["کاهش", "flat"], stable: ["تقریباً ثابت", "flat"], insufficient: ["داده کافی نیست (حداقل ۳ جلسه)", "flat"],
+};
+const ARROW = { up: "↑", down: "↓", flat: "→" };
+
+async function loadProgress(code, scroll) {
+  try {
+    const r = await fetch(`/api/students/${encodeURIComponent(code)}/progress`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || "خطای ناشناخته");
+    renderProgress(data, scroll);
+  } catch (e) { $("error").textContent = e.message; }
+}
+
+function renderProgress(p, scroll) {
+  const fmt = v => v == null ? "—" : v;
+  const date = iso => { try { return new Date(iso).toLocaleDateString("fa-IR"); } catch (_) { return iso; } };
+  if (!p.session_count) {
+    $("progress").innerHTML = `<h2>پیشرفت «${esc(p.student_code)}»</h2><div class="box">هنوز جلسه‌ای برای این کد ذخیره نشده است.</div>`;
+    $("progress").hidden = false; return;
+  }
+  const labels = p.sessions.map(s => date(s.created_at));
+  const rows = p.sessions.map((s, i) => `<tr><td>${i + 1}</td><td>${esc(date(s.created_at))}</td><td>${fmt(s.words)}</td>
+    <td>${fmt(s.wpm)}${s.paste ? " ⚠" : ""}</td><td>${s.error_rate == null ? "—" : Math.round(s.error_rate * 100) + "٪"}</td>
+    <td>${s.correction_rate == null ? "—" : Math.round(s.correction_rate * 100) + "٪"}</td><td>${fmt(s.pause_count)}</td></tr>`).join("");
+  const trends = Object.entries(p.progress).map(([k, v]) => {
+    const [label, dir] = ASSESS[v.assessment];
+    const change = v.change_pct == null ? "" : ` (${v.change_pct > 0 ? "+" : ""}${v.change_pct}٪)`;
+    return `<div class="box"><strong>${METRIC_LABELS[k]}:</strong> <span class="trend-${dir}">${ARROW[dir]} ${label}${change}</span></div>`;
+  }).join("");
+  const conf = p.patterns.confusions.length
+    ? p.patterns.confusions.map(c => `<span class="chip">«${esc(c.written)}» به‌جای «${esc(c.correct)}» · ${c.sessions} جلسه</span>`).join("") : "";
+  const words = p.patterns.words.length
+    ? p.patterns.words.map(w => `<span class="chip">${esc(w.written)} ← ${esc(w.correct)} · ${w.sessions} جلسه</span>`).join("") : "";
+  const dist = Object.entries(p.type_distribution.shares).sort((a, b) => b[1] - a[1])
+    .map(([k, v]) => `<span class="chip">${esc(k)}: ${Math.round(v * 100)}٪</span>`).join("");
+
+  $("progress").innerHTML = `
+    <h2>پیشرفت «${esc(p.student_code)}» · ${p.session_count} جلسه</h2>
+    <table><tr><th>#</th><th>تاریخ</th><th>کلمه</th><th>سرعت</th><th>نرخ خطا</th><th>نرخ اصلاح</th><th>مکث</th></tr>${rows}</table>
+    <h2>نمودار پیشرفت</h2>
+    <div class="charts">
+      ${lineChart("سرعت نوشتن (کلمه/دقیقه)", labels, p.sessions.map(s => s.paste ? null : s.wpm), v => String(Math.round(v * 10) / 10))}
+      ${lineChart("نرخ خطا (به ازای هر کلمه)", labels, p.sessions.map(s => s.error_rate == null ? null : s.error_rate * 100), v => Math.round(v) + "٪")}
+    </div>
+    <h2>روند</h2>${trends}
+    ${conf || words ? `<h2>الگوهای تکراری (در چند جلسه)</h2><div class="chips">${conf}${words}</div>` : ""}
+    <h2>هیت‌مپ کیبورد (همهٔ جلسه‌ها)</h2><div id="hm-total"></div>
+    ${dist ? `<h2>توزیع نوع خطا (همهٔ جلسه‌ها)</h2><div class="chips">${dist}</div>` : ""}
+    <div class="disclaimer">${esc(p.caveat)}</div>
+    <p><button class="ghost" type="button" id="prac">ساخت تمرین شخصی‌سازی‌شده</button>
+       <button class="ghost" type="button" id="eff">گزارش اثربخشی تمرین‌ها</button>
+       <button class="ghost" type="button" onclick="window.print()">ذخیره گزارش PDF</button>
+       <button class="danger" id="del" type="button">حذف همهٔ داده‌های این کد</button></p>`;
+  $("progress").hidden = false;
+  mountHeatmap("hm-total", p.key_totals);
+  $("prac").onclick = () => loadPractice(p.student_code);
+  $("eff").onclick = () => loadEffect(p.student_code);
+  $("del").onclick = async () => {
+    if (!confirm(`همهٔ جلسه‌های «${p.student_code}» برای همیشه حذف شود؟`)) return;
+    const r = await fetch(`/api/students/${encodeURIComponent(p.student_code)}`, { method: "DELETE" });
+    if (r.ok) { $("progress").hidden = true; $("practice").hidden = true; $("effect").hidden = true; $("error").textContent = ""; }
+    else { $("error").textContent = "حذف انجام نشد."; }
+  };
+  if (scroll) $("progress").scrollIntoView({ behavior: "smooth" });
+}
+
+function render({ stats, typing, error_stats: es, analysis: a }) {
   const errRows = a.errors.length
-    ? a.errors.map(e => `<tr><td><span class="wrong">${esc(e.written)}</span></td><td>${esc(e.correct)}</td><td>${esc(e.type)}</td><td>${esc(e.note)}</td></tr>`).join("")
+    ? a.errors.map(e => `<tr><td><span class="wrong">${esc(e.written)}</span></td><td>${esc(e.correct)}</td><td>${esc(e.type)}</td><td>${esc(e.note)}${e.detail ? `<br><small>${esc(e.detail)}</small>` : ""}${e.found_in_text === false ? `<br><small class="warn">⚠ این کلمه دقیقاً در متن پیدا نشد</small>` : ""}</td></tr>`).join("")
     : `<tr><td colspan="4">خطای نوشتاری مشخصی پیدا نشد.</td></tr>`;
 
   const exercises = a.exercises.length
     ? a.exercises.map(x => `<div class="box ex"><strong>${esc(x.title)}</strong> <small>(${esc(x.target_skill)} · ${esc(x.source)})</small><br>${esc(x.how_to)}</div>`).join("")
     : `<div class="box">برای این متن تمرین مناسبی در منابع پیدا نشد.</div>`;
+
+  const pct = x => x == null ? "—" : Math.round(x * 100) + "٪";
+
+  const errStats = es && es.total_errors ? `
+    <div class="chips">${Object.entries(es.by_type).map(([k, v]) => `<span class="chip">${esc(k)}: ${v}</span>`).join("")}</div>
+    <div class="meta">دقت: ${pct(es.accuracy)}${es.top_confusions.length ? " · پرتکرارترین الگو: " + es.top_confusions.map(c => `«${esc(c.written)}» به‌جای «${esc(c.correct)}» (${c.count})`).join("، ") : ""}</div>` : "";
+
+  let typingHtml = "";
+  if (typing && typing.sufficient_data) {
+    const c = typing.corrections, p = typing.pauses, b = typing.bursts;
+    typingHtml = `
+    <h2>رفتار تایپ</h2>
+    <div class="stats">
+      <div class="stat"><b>${typing.active_wpm ?? "—"}</b>سرعت فعال (کلمه/دقیقه)</div>
+      <div class="stat"><b>${pct(c.correction_rate)}</b>نرخ اصلاح</div>
+      <div class="stat"><b>${p.count}</b>مکث بلند (طولانی‌ترین ${p.longest_seconds} ثانیه)</div>
+      <div class="stat"><b>${b.mean_length}</b>میانگین طول رگهٔ تایپ</div>
+    </div>
+    <div class="box">اصلاح‌ها: ${c.episodes} بار (فوری ${c.immediate}، با تأخیر ${c.delayed}، بعد از مکث ${c.after_pause}). این اعداد فقط توصیفی‌اند و به‌تنهایی نشانهٔ مشکل نیستند.</div>
+    ${typing.flags.filter(f => f.code !== "few_events").map(f => `<div class="box warn">${esc(f.message)}</div>`).join("")}
+    ${typing.keys ? `<h2>کیبورد در این جلسه</h2><div id="hm-session"></div>` : ""}`;
+  }
 
   $("result").innerHTML = `
     <div class="stats">
@@ -149,6 +531,8 @@ function render({ stats, analysis: a }) {
     </div>
     <h2>خطاهای پیدا شده</h2>
     <table><tr><th>نوشته‌شده</th><th>صحیح</th><th>نوع</th><th>توضیح</th></tr>${errRows}</table>
+    ${errStats}
+    ${typingHtml}
     <h2>جمع‌بندی</h2>
     <div class="box">${esc(a.summary)}</div>
     <div class="box"><strong>سرعت نوشتن:</strong> ${esc(a.writing_speed_comment)}</div>
@@ -157,7 +541,8 @@ function render({ stats, analysis: a }) {
     <h2>تمرین‌های پیشنهادی</h2>
     ${exercises}
     <div class="disclaimer">${esc(a.disclaimer)}</div>
-    <p><button class="ghost" onclick="window.print()">چاپ / ذخیره PDF</button></p>`;
+    <p><button class="ghost" onclick="window.print()">ذخیره گزارش PDF</button></p>`;
+  if (typing && typing.keys) mountHeatmap("hm-session", typing.keys);
   $("result").hidden = false;
   $("result").scrollIntoView({ behavior: "smooth" });
 }

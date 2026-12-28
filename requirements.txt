@@ -1,5 +1,5 @@
 fastapi
-uvicorn[standard]
-google-genai
+uvicorn
+openai
 python-dotenv
-pydantic
+pytest
